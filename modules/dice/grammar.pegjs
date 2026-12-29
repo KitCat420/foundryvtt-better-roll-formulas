@@ -46,6 +46,21 @@
     return tail.reduce((result, [op, term]) => `${result} ${op} ${term}`, head);
   }
 
+  /* Everything in a formula that may contain the name of a let binding without referring to it, or the name itself */
+  const namePattern = name => new RegExp(
+    String.raw`\[[^[\]]*]|ᚖ[^ᚖ]+ᚖ|@{[-.\w]+}|@[-.\w]+|(?<![\w.])${name}(?![\w.(])`, "g");
+
+  /*
+   * Bindings are prefixed with an underscore, as Foundry would read names such as "damage" as a die.
+   * The prefix also lets us recognize them when the formula is evaluated.
+   */
+  function toBinding(name, body, error) {
+    // Star Wars FFG reads words without a digit as a series of dice
+    const binding = name.startsWith("_0") ? name : "_0" + name;
+    if (body.includes(`let(${binding},`)) error(`"${name}" is already defined`);
+    return [binding, body.replace(namePattern(name), match => match === name ? binding : match)];
+  }
+
   /* Foundry doesn't allow these characters in modifiers, so they are swapped for their fullwidth variants */
   function encodeArgument(term) {
     return "⟦" + term.replace(/[(){}[\]$+\-*\/,]/g, char => String.fromCharCode(char.charCodeAt(0) + 0xFEE0))
@@ -131,8 +146,14 @@ VariableTerm = head:TermHead? variables:variable+ mod:Modifier? flavor:flavor? {
 
 FlavoredFunction = func:Function flavor:flavor? { return func + (flavor ?? ""); }
 
-Function = name:functionName "(" _ args:(head:Argument tail:ExtraArgument* { return [head, ...tail]; })? _ ")" {
+/* let(name, value, body) */
+Function = Let / name:functionName "(" _ args:(head:Argument tail:ExtraArgument* { return [head, ...tail]; })? _ ")" {
   return `${name}(${(args ?? []).join(", ")})`;
+}
+
+Let = "let(" _ name:bindingName _ "," _ value:Argument _ "," _ body:Argument _ ")" {
+  const [binding, boundBody] = toBinding(name, body, error);
+  return `let(${binding}, ${value}, ${boundBody})`;
 }
 
 ExtraArgument = _ "," _ @Argument
@@ -167,6 +188,7 @@ calculatedArgument = "(" _ term:Argument _ ")" { return encodeArgument(term); }
 
 flavor "Roll Flavor" = $("[" [^[\]]* "]")
 functionName "Function Name" = $([a-z$_]i [a-z0-9$_]i*)
+bindingName "Name" = $(!("d"i [0-9]) [a-z_]i [a-z0-9_]i*)
 variable "Variable" = $("@{" [-.a-z0-9_]i+ "}") / $("@" [a-z0-9_]i [0-9a-z._]i* ("-" [a-z_.]i [0-9a-z._]i*)*)
 
 _ "Whitespace" = [ ]*
