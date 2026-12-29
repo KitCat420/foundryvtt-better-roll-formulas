@@ -322,5 +322,9 @@ Run `npm install` once. The grammar is in `modules/dice/grammar.pegjs`; `npm run
 `main` and pull requests are tested as well.
 
 `npm run build` creates the release package in `dist`, with the script bundled and minified. To release a version, publish
-a GitHub release with a tag such as `v1.2.3`. A workflow then runs the tests, builds the package with that version number
-and attaches `module.json` and `module.zip` to the release.
+a GitHub release with a tag such as `v1.2.3`. A workflow then runs the tests, builds the package with that version number,
+attaches `module.json` and `module.zip` to the release and adds the version to foundryvtt.com. Pre-releases aren't added
+there. Running the workflow by hand checks all of this for the version in `module.json` without publishing anything.
+
+The workflow needs the "Package Release Token" from the package's edit page on foundryvtt.com, stored as the repository
+secret `FOUNDRY_RELEASE_TOKEN`.
