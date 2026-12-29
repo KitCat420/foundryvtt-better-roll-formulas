@@ -17,10 +17,10 @@ export default function set(modifier) {
             r.rerolled = true;
             r.active = false;
 
-            this.results.push({
-                result: newResult,
-                active: true
-            })
+            const result = {result: newResult, active: true};
+            // Dice So Nice can't show a side the die doesn't have
+            if (newResult < 1 || newResult > this.faces) result.hidden = true;
+            this.results.push(result);
         }
     }
 

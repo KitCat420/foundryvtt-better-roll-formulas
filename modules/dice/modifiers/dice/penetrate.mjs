@@ -22,6 +22,7 @@ async function _penetrate({max, op, target}, {recursive = false} = {}) {
     }
 
     for (let i = initial; i < this.results.length; i++) {
+        this.results[i].face ??= this.results[i].result;
         this.results[i].result--;
         this.results[i].penetrated = true;
     }

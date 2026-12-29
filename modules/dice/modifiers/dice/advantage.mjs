@@ -13,6 +13,7 @@ async function _rollTwice(modifier, term, isBetter) {
         }
 
         const other = await this.roll({reroll: true});
+        other.additional = true;
         const dropped = isBetter(other.result, r.result) ? r : other;
         dropped.discarded = true;
         dropped.active = false;

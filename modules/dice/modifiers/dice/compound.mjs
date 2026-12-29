@@ -16,7 +16,9 @@ async function _compound({max, op, target}, {recursive = false} = {}) {
             current = await this.roll({reroll: true});
             current.active = false;
             current.rerolled = true;
+            current.compounding = true;
 
+            r.face ??= r.result;
             r.result += current.result;
             r.compounded = true;
 

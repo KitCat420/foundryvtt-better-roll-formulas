@@ -1,4 +1,7 @@
 import * as dice from './dice/_module.mjs'
+import {onDiceSoNiceRollStart} from './integrations/diceSoNice.mjs'
+
+Hooks.on("diceSoNiceRollStart", onDiceSoNiceRollStart);
 
 /* Modifiers of the game system take priority. dnd5e for example uses its own "adv" for every roll with advantage. */
 function registerModifiers(termClass, modifiers) {
