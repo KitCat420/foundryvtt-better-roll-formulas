@@ -19,4 +19,12 @@ Hooks.once("init", () => {
         dice.parse.bind(this),
         libWrapper.WRAPPER
     );
+
+    CONFIG.Dice.termTypes.FunctionTerm = dice.createFunctionTerm();
+    libWrapper.register(
+        "better-roll-formulas",
+        "Roll.prototype.constructor.identifyFulfillableTerms",
+        dice.identifyFulfillableTerms,
+        libWrapper.WRAPPER
+    );
 })
