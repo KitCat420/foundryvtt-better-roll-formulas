@@ -1,6 +1,6 @@
-import {compareTerm} from "../../util.mjs";
+import {parseExplosion} from "../../util.mjs";
 
-async function _compound(op, target, {recursive = false} = {}) {
+async function _compound({max, op, target}, {recursive = false} = {}) {
     let checked = 0;
     let rolled = 0;
 
@@ -10,7 +10,7 @@ async function _compound(op, target, {recursive = false} = {}) {
         if (!r.active) continue;
 
         let current = r;
-        while(foundry.dice.terms.DiceTerm.compareResult(current.result, op, target)) {
+        while(rolled < max && foundry.dice.terms.DiceTerm.compareResult(current.result, op, target)) {
             current.exploded = true;
 
             current = await this.roll({reroll: true});
@@ -31,25 +31,11 @@ async function _compound(op, target, {recursive = false} = {}) {
 }
 
 export async function compound(modifier) {
-    const rgx = compareTerm('xc');
-    const match = modifier.match(rgx);
-    if (!match) return false;
-    if(!match.groups.op) match.groups.op = '=';
-    if(!match.groups.target) match.groups.target = this.faces;
-    const op = match.groups.op;
-    const target = parseInt(match.groups.target);
-
-    return _compound.call(this, op, target);
+    const explosion = parseExplosion(modifier, 'xc', this.faces);
+    return explosion ? _compound.call(this, explosion) : false;
 }
 
 export async function recursiveCompound(modifier) {
-    const rgx = compareTerm('xrc');
-    const match = modifier.match(rgx);
-    if (!match) return false;
-    if(!match.groups.op) match.groups.op = '=';
-    if(!match.groups.target) match.groups.target = this.faces;
-
-    const op = match.groups.op;
-    const target = parseInt(match.groups.target);
-    return _compound.call(this, op, target, {recursive: true});
+    const explosion = parseExplosion(modifier, 'xrc', this.faces);
+    return explosion ? _compound.call(this, explosion, {recursive: true}) : false;
 }

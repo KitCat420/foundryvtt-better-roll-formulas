@@ -1,22 +1,23 @@
-import {compareTerm} from "../../util.mjs";
+import {parseExplosion} from "../../util.mjs";
 
-async function _penetrate(op, target, {recursive = false} = {}) {
+async function _penetrate({max, op, target}, {recursive = false} = {}) {
     let checked = 0;
+    let rolled = 0;
     const initial = this.results.length;
 
-    while (checked < this.results.length) {
+    while (checked < (recursive ? this.results.length : initial)) {
         const r = this.results[checked];
         checked++;
         if (!r.active) continue;
 
         // Determine whether to re-roll the result
-        if (foundry.dice.terms.DiceTerm.compareResult(r.result, op, target)) {
+        if (rolled < max && foundry.dice.terms.DiceTerm.compareResult(r.result, op, target)) {
             r.exploded = true;
             await this.roll({reroll: true});
+            rolled++;
         }
 
         // Limit recursion
-        if (!recursive && (checked >= initial)) checked = this.results.length;
         if (checked > 1000) throw new Error("Maximum recursion depth for exploding dice roll exceeded");
     }
 
@@ -29,25 +30,11 @@ async function _penetrate(op, target, {recursive = false} = {}) {
 }
 
 export async function penetrate(modifier) {
-    const rgx = compareTerm('xp');
-    const match = modifier.match(rgx);
-    if (!match) return false;
-    if(!match.groups.op) match.groups.op = '=';
-    if(!match.groups.target) match.groups.target = this.faces;
-    const op = match.groups.op;
-    const target = parseInt(match.groups.target);
-
-    return _penetrate.call(this, op, target);
+    const explosion = parseExplosion(modifier, 'xp', this.faces);
+    return explosion ? _penetrate.call(this, explosion) : false;
 }
 
 export async function recursivePenetrate(modifier) {
-    const rgx = compareTerm('xrp');
-    const match = modifier.match(rgx);
-    if (!match) return false;
-    if(!match.groups.op) match.groups.op = '=';
-    if(!match.groups.target) match.groups.target = this.faces;
-
-    const op = match.groups.op;
-    const target = parseInt(match.groups.target);
-    return _penetrate.call(this, op, target, {recursive: true});
+    const explosion = parseExplosion(modifier, 'xrp', this.faces);
+    return explosion ? _penetrate.call(this, explosion, {recursive: true}) : false;
 }
