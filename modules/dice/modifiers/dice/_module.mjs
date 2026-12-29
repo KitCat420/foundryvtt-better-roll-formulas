@@ -16,3 +16,7 @@ export {default as sd} from './sort.mjs';
 export {default as ds} from '../double.mjs';
 export {default as match} from '../match.mjs';
 export {default as km} from '../keepMiddle.mjs';
+export {
+    advantage as adv,
+    disadvantage as dis
+} from './advantage.mjs';
