@@ -23,11 +23,11 @@ export {default as neq} from './comparison/neq.mjs';
 /* Bitwise */
 export {default as bitFlip} from './bitwise/bitFlip.mjs';
 export {default as bitOr} from './bitwise/bitOr.mjs';
-export {default as bitXOr} from './bitwise/bitXOr.mjs';
+export {default as bitXOr, default as bitXor} from './bitwise/bitXOr.mjs';
 export {default as bitAnd} from './bitwise/bitAnd.mjs';
 export {default as leftShift} from './bitwise/leftShift.mjs';
 export {default as rightShift} from './bitwise/rightShift.mjs';
-export {default as unsignedRightShift} from './bitwise/unsignedRightShift.mjs';
+export {default as unsignedRightShift, default as unsignedBitShift} from './bitwise/unsignedRightShift.mjs';
 
 /* Conditional */
 export {default as ifThenElse} from './conditional/ifThenElse.mjs';
