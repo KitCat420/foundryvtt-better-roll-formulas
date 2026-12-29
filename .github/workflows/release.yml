@@ -1,28 +1,44 @@
-# Attaches module.json and module.zip to a GitHub release when it is published.
+# Attaches module.json and module.zip to a GitHub release when it is published, and adds the version to foundryvtt.com.
 # The release's tag must be a version, such as v1.2.3. It is used as the module's version.
+# Pre-releases are not added to foundryvtt.com.
+#
+# When started by hand, this is a dry run for the version in module.json. Nothing is uploaded or published.
+#
+# Requires the secret FOUNDRY_RELEASE_TOKEN, the "Package Release Token" from the package's edit page on foundryvtt.com.
 name: Release
 
 on:
   release:
     types: [published]
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
+      - if: github.event_name == 'workflow_dispatch'
+        run: echo "RELEASE_TAG=v$(jq -r .version module.json)" >> "$GITHUB_ENV"
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - if: github.event_name == 'release'
+        run: gh release upload "$RELEASE_TAG" dist/module.json dist/module.zip --clobber
         env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
-      - run: gh release upload "$RELEASE_TAG" dist/module.json dist/module.zip --clobber
-        env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
           GH_TOKEN: ${{ github.token }}
+      - if: github.event_name == 'release' && !github.event.release.prerelease
+        run: node tools/publish.mjs
+        env:
+          FOUNDRY_RELEASE_TOKEN: ${{ secrets.FOUNDRY_RELEASE_TOKEN }}
+      - if: github.event_name == 'workflow_dispatch'
+        run: node tools/publish.mjs --dry-run
+        env:
+          FOUNDRY_RELEASE_TOKEN: ${{ secrets.FOUNDRY_RELEASE_TOKEN }}
