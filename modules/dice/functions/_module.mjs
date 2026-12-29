@@ -37,4 +37,7 @@ export {default as _if} from './conditional/if.mjs';
 /* Utility */
 export {default as lookup} from './utility/lookup.mjs';
 export {default as between} from './utility/between.mjs';
+export {default as within} from './utility/within.mjs';
+export {default as tier} from './utility/tier.mjs';
+export {default as degrees} from './utility/degrees.mjs';
 export {default as _let} from './utility/let.mjs';
