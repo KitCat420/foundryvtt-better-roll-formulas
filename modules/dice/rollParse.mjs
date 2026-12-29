@@ -1,31 +1,81 @@
 import {RollGrammar} from "./_module.mjs";
+import {MISSING_VALUE} from "./util.mjs";
 
 const formulaCache = new Map();
 
+const NULLABLE_VARIABLE = /\bifNull\(-?(@{[-.\w]+}|@[-.\w]+)(?:\[[^[\]]*])?, /g;
+const BRACED_VARIABLE_OR_FLAVOR = /\[[^[\]]*]|@{([-.\w]+)}/g;
+const VARIABLE_OR_FLAVOR = /\[[^[\]]*]|@{[-.\w]+}|@[-.\w]+/g;
+
 export default function parse(wrapped, formula, data = {}) {
-    if(formula && formulaCache.has(formula)) return wrapped(formulaCache.get(formula), data);
+    if (!formula || typeof formula !== "string") return wrapped(formula, data);
 
-    const trace = new Error().stack;
-    if(trace.includes('Roll._evaluateAST') || trace.includes('Roll.instantiateAST')) return wrapped(formula, data);
+    if (!formulaCache.has(formula)) {
+        // Foundry re-parses parts of formulas that have already been transformed
+        const trace = new Error().stack;
+        if (trace.includes('Roll._evaluateAST') || trace.includes('Roll.instantiateAST')) return wrapped(formula, data);
+    }
 
+    return wrapped(resolveData(transform(formula), data), data);
+}
+
+/**
+ * Transform the extended syntax into a formula Foundry understands.
+ * Formulas that can't be parsed are returned as they are, so that Foundry can handle and report them.
+ * @param {string} formula
+ * @returns {string}
+ */
+function transform(formula) {
+    if (formulaCache.has(formula)) return formulaCache.get(formula);
+
+    let newFormula = formula;
     try {
-        if (formula) {
-            const oldFormula = formula;
-            const start = Date.now();
-            formula = RollGrammar.parse(formula);
-            if (oldFormula.replaceAll(" ", "") !== formula.replaceAll(" ", "")) {
-                console.debug("Better Roll Formulas | formula transformed", {
-                    oldFormula: oldFormula,
-                    newFormula: formula,
-                    executionTime: (Date.now() - start) + " ms"
-                })
-            }
-            formulaCache.set(oldFormula, formula);
+        const start = Date.now();
+        newFormula = RollGrammar.parse(formula);
+        if (isChanged(formula, newFormula)) {
+            console.debug("Better Roll Formulas | formula transformed", {
+                oldFormula: formula,
+                newFormula,
+                executionTime: (Date.now() - start) + " ms"
+            })
         }
     } catch (e) {
-        console.warn("Better Roll Formulas | Failed to parse formula:", formula);
-        console.error("Better Roll Formulas | ", e)
-        formulaCache.set(formula, formula);
+        console.debug("Better Roll Formulas | Failed to parse formula, passing it on unchanged:", formula, e);
     }
-    return wrapped(formula, data);
+    formulaCache.set(formula, newFormula);
+    return newFormula;
+}
+
+/**
+ * Handle the variables Foundry's own data replacement can't deal with. All others are left for Foundry to replace.
+ * @param {string} formula  The transformed formula
+ * @param {object} data     The roll data
+ * @returns {string}
+ */
+function resolveData(formula, data) {
+    if (!formula.includes("@")) return formula;
+    const getValue = (variable) => foundry.utils.getProperty(data ?? {}, variable.replace(/[@{}]/g, ""));
+
+    // Foundry replaces missing values with 0, which ifNull couldn't tell apart from an actual 0
+    formula = formula.replace(NULLABLE_VARIABLE, (match, variable) => {
+        return getValue(variable) == null ? `ifNull(${MISSING_VALUE}, ` : match;
+    });
+
+    // Values are inserted after the formula has been transformed, so extended syntax inside them needs its own pass
+    formula = formula.replace(VARIABLE_OR_FLAVOR, (match) => {
+        if (match.startsWith("[")) return match;
+        const value = getValue(match);
+        if (typeof value !== "string" || !value.trim()) return match;
+        const newValue = transform(value.trim());
+        return isChanged(value, newValue) ? newValue : match;
+    });
+
+    // Foundry only supports @{variable} since version 14
+    return formula.replace(BRACED_VARIABLE_OR_FLAVOR, (match, variable) => {
+        return variable ? foundry.dice.Roll.replaceFormulaData(`@${variable}`, data ?? {}, {missing: "0"}) : match;
+    });
+}
+
+function isChanged(oldFormula, newFormula) {
+    return oldFormula.replaceAll(" ", "") !== newFormula.replaceAll(" ", "");
 }

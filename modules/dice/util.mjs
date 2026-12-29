@@ -27,3 +27,6 @@ export function parseExplosion(modifier, term, faces) {
         target: target === undefined ? faces : parseInt(target)
     };
 }
+
+/* Takes the place of missing variables in ifNull. Star Wars FFG reads words without a digit as a series of dice. */
+export const MISSING_VALUE = "_0null";

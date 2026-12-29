@@ -1,11 +1,17 @@
+/*
+ * Rewrites the module's extended syntax into formulas that Foundry's own roll grammar accepts. The result is a string,
+ * Foundry still does the actual parsing.
+ *
+ * After changing this file, run `npm run grammar` to regenerate grammar.mjs.
+ */
 {{
   const funcMap = {
     /* Math */
     "**": "pow",
-    "%": "mod",
 
     /* Logic */
     "||": "or",
+    "?:": "or",
     "&&": "and",
     "!": "not",
 
@@ -27,146 +33,129 @@
     "&": "bitAnd",
     "<<": "leftShift",
     ">>": "rightShift",
-    ">>>": "unsignedRightShift",
+    ">>>": "unsignedRightShift"
+  };
 
-    /* Other */
-    "??": "ifNull",
-    "ternaryOp": "ifThenElse",
-    "?:": "or"
+  /* Left-associative operators that Foundry doesn't know, turned into nested function calls */
+  function toFunctions(head, tail) {
+    return tail.reduce((result, [op, term]) => `${funcMap[op]}(${result}, ${term})`, head);
+  }
+
+  /* Operators that Foundry handles natively, including their precedence */
+  function toNative(head, tail) {
+    return tail.reduce((result, [op, term]) => `${result} ${op} ${term}`, head);
   }
 }}
 
-Term = Ternary / ComparisonOperation / DicePool / Roll / FlavoredFunction / FlavoredNumber / FlavoredParenthetical / String
+Formula = _ @Argument _
 
-/* === Ternary Production Rules === */
-Ternary = _ ifCase:TernaryFirst _ "?" _ thenCase:Term _ ":" _ elseCase:Term {
-   return funcMap["ternaryOp"] + "(" + [ifCase, thenCase, elseCase].join(", ") + ")";
-}
-TernaryFirst = ComparisonOperation / DicePool / Roll / FlavoredFunction / FlavoredNumber / FlavoredParenthetical
+/* A complete formula, function argument, pool entry or content of a parenthetical */
+Argument = @Expression &ArgumentEnd / @RawString &ArgumentEnd
 
-/* === Dice Roll Production Rules === */
-DicePool = "{" _ first:Term tail:ExtraArgs* _ "}" mod:Modifier? flavor:flavor? {
-  return "{" + tail.reduce((result, element) => {
-    return result + ", " + element[3];
-  }, first) + "}" + (mod || "") + (flavor || "")
+ArgumentEnd = _ ([,)}] / !.)
+
+/* === Operators, from lowest to highest precedence === */
+Expression = condition:IfNull branches:(_ "?" _ @Expression _ ":" _ @Expression)? {
+  return branches ? `ifThenElse(${[condition, ...branches].join(", ")})` : condition;
 }
 
-Roll = DiceRoll / FunctionRoll
-
-DiceRoll = left:RollTermHand "d" right:RightRollTermHand mod:Modifier? flavor:flavor? {
-  return left + "d" + right + (mod || "") + (flavor || "")
+/* Right-associative, so that every nullable operand ends up as the first argument of an ifNull */
+IfNull = head:Or tail:(_ "??" _ @IfNull)? {
+  return tail ? `ifNull(${head}, ${tail})` : head;
 }
 
-FunctionRoll = _ sign:Sign? _ func:Function "d" right:RightRollTermHand mod:Modifier? flavor:flavor? {
-  return (sign || "") + "(" + func + ")d" + right + (mod || "") + (flavor || "")
+Or = head:And tail:(_ @("||" / "?:") _ @And)* { return toFunctions(head, tail); }
+
+And = head:BitOr tail:(_ @"&&" _ @BitOr)* { return toFunctions(head, tail); }
+
+BitOr = head:BitXOr tail:(_ @$("|" !"|") _ @BitXOr)* { return toFunctions(head, tail); }
+
+BitXOr = head:BitAnd tail:(_ @"^" _ @BitAnd)* { return toFunctions(head, tail); }
+
+BitAnd = head:Equality tail:(_ @$("&" !"&") _ @Equality)* { return toFunctions(head, tail); }
+
+Equality = head:Relation tail:(_ @$("="|1..3| / "!" "="|1..2|) _ @Relation)* { return toFunctions(head, tail); }
+
+Relation = head:Shift tail:(_ @$("<=" / ">=" / "<" !"<" / ">" !">") _ @Shift)* { return toFunctions(head, tail); }
+
+Shift = head:Additive tail:(_ @("<<" / ">>>" / ">>") _ @Additive)* { return toFunctions(head, tail); }
+
+Additive = head:Multiplicative tail:(_ @("+" / "-") _ @Multiplicative)* { return toNative(head, tail); }
+
+Multiplicative = head:Power tail:(_ @$("*" !"*" / "/" / "%") _ @Power)* { return toNative(head, tail); }
+
+/* Right-associative */
+Power = base:Unary exponent:(_ "**" _ @Power)? {
+  return exponent ? `pow(${base}, ${exponent})` : base;
 }
 
-RightRollTermHand = RollTermHand / [a-z]
-RollTermHand = NestedParenthetical / Numerical
+Unary = sign:Sign term:(PrefixOperation / Term) { return sign + term; }
 
-/* === Math and Logic Operation Production Rules === */
-ComparisonOperation = _ head:Operation _ tail:($("&"|1..2| / "|"|1..2| / "??" / "?:") _ Operation _)* {
-  return tail.reduce((result, element) => {
-    const func = funcMap[element[0]] || null;
-      return func
-        ? func + "("+ result + ", " + element[2] + ")"
-        : result.trim() + " " + element[0] + " " + element[2];
-  }, head);
-}
-/ PrefixOperation
+PrefixOperation = op:[!~] _ term:Unary { return `${funcMap[op]}(${term})`; }
 
-Operation = _ head:OperationTerm _ tail:(mathLogicOp _ OperationTerm _)* {
-  return tail.reduce((result, element) => {
-    const func = funcMap[element[0]] || null;
-      return func
-        ? func + "("+ result + ", " + element[2] + ")"
-        : result.trim() + " " + element[0] + " " + element[2];
-  }, head);
-}
-/ PrefixOperation
-
-OperationTerm = PrefixOperation / DicePool / Roll / FlavoredNumber / FlavoredFunction / FlavoredParenthetical / String
-
-PrefixOperation = _ prefixOp:prefixOp _ term:Term _ {
-  return funcMap[prefixOp] + "(" + term + ")"
+Sign = signs:(@[-+] _)* {
+  return signs.filter(sign => sign === "-").length % 2 ? "-" : "";
 }
 
-/* === Parentheticals === */
-FlavoredParenthetical = sign:Sign? _ term:NestedParenthetical flavor:flavor? {
-  return (sign || "") + term + (flavor || "");
+/* === Terms === */
+Term = DicePool / DiceRoll / FlavoredFunction / VariableTerm / FlavoredNumber / FlavoredParenthetical / String
+
+DicePool = "{" _ head:Argument tail:ExtraArgument* _ "}" mod:Modifier? flavor:flavor? {
+  return `{${[head, ...tail].join(", ")}}${mod ?? ""}${flavor ?? ""}`;
 }
 
-NestedParenthetical = sign:Sign? _ "(" _ term:(NestedParenthetical / Parenthetical) _ ")" {
-  return (sign || "") + term;
-} / Parenthetical
-
-Parenthetical = sign:Sign? _ "(" _ term:Term _ ")" {
-  return (sign || "") + "(" + term + ")"
+DiceRoll = dice:(CountedDice / UncountedDice) mod:Modifier? flavor:flavor? {
+  return dice + (mod ?? "") + (flavor ?? "");
 }
 
-/* === Function Production Rules === */
-FlavoredFunction = func:Function flavor:flavor? {
-  return func + (flavor || "");
+CountedDice = count:(TermHead / variable) d:"d"i faces:(DiceFaces / [a-z]i) { return count + d + faces; }
+
+/* A letter is only a denomination (dF, dC) if it stands alone, otherwise this is some word starting with a d */
+UncountedDice = d:"d"i faces:(DiceFaces / @[a-z]i ![a-z0-9._]i) { return d + faces; }
+
+DiceFaces = Parenthetical / _ @Numerical / variable
+
+/* Foundry only accepts parentheticals and numbers as dice count, so functions need to be wrapped */
+TermHead = func:Function { return `(${func})`; } / Parenthetical / Numerical
+
+/* Variables are replaced textually, so they can complete the term in front of them, e.g. 2@scale.monk.die */
+VariableTerm = head:TermHead? variables:variable+ mod:Modifier? flavor:flavor? {
+  return (head ?? "") + variables.join("") + (mod ?? "") + (flavor ?? "");
 }
 
-Function = _ sign:Sign? _ func:functionName "(" _ head:Term? tail:ExtraArgs* _ ")" {
-  return (sign || "") + func + "(" + tail.reduce((result, element) => {
-    return result + ", " + element[3]
-  }, head || "") + ")"
+FlavoredFunction = func:Function flavor:flavor? { return func + (flavor ?? ""); }
+
+Function = name:functionName "(" _ args:(head:Argument tail:ExtraArgument* { return [head, ...tail]; })? _ ")" {
+  return `${name}(${(args ?? []).join(", ")})`;
 }
 
-ExtraArgs = _ "," _ Term _
+ExtraArgument = _ "," _ @Argument
 
-/* === Numbers, Strings and Variable Production Rules === */
-FlavoredNumber = _ term:NumberOrVariable flavor:flavor? ![0-9a-z._] {
-	return term + (flavor || "");
-}
+FlavoredParenthetical = term:Parenthetical flavor:flavor? { return term + (flavor ?? ""); }
 
-NumberOrVariable = Number / Variable
+/* Redundant nested parentheses are collapsed */
+Parenthetical = "(" _ @Parenthetical _ ")" / "(" _ term:Argument _ ")" { return `(${term})`; }
 
-Number = _ sign:Sign _ tail:Numerical {
-  return sign + tail
-}
+FlavoredNumber = number:Numerical flavor:flavor? ![0-9a-z._]i { return number + (flavor ?? ""); }
 
-Variable = _ sign:Sign _ tail:variable {
-  return sign + tail
-}
+Numerical = $([0-9]+ ("." [0-9]+)?) / "." decimals:$[0-9]+ { return "0." + decimals; }
 
-Modifier = mod:modifier _ tail:Parenthetical? {
-  return mod + (tail || "");
-}
+String = term:(replacedData / plainString) flavor:flavor? { return term + (flavor ?? ""); }
 
-Sign = signs:(@sign _)* {
-  return signs.filter(sign => sign.trim() === "-").length % 2 ? "-" : "";
-}
-
-Numerical = numerical / partialNumerical
-
-String = !"@" term:(replacedData / plainString) flavor:flavor? {
-	return term + (flavor || "");
-}
+/* Fallback for strings that contain operator characters, such as foo:bar. Only used if they are the whole argument. */
+RawString = term:rawString flavor:flavor? { return term + (flavor ?? ""); }
 
 /* === Terminals === */
-replacedData = $("ᚖ" $[^ᚖ]+ "ᚖ") / $("$" $[^$]+ "$")
+replacedData = $("ᚖ" [^ᚖ]+ "ᚖ") / $("$" [^$]+ "$")
 plainString = $(!"@" [^ (){}[\]$ᚖ,+\-*%/<>=?:]+)
+rawString = $(!"@" [^ (){}[\]$ᚖ,+\-*%/]+)
 
-sign "Sign" = $([-+] _)
-modifier "Roll Modifier" = $([^ (){}[\]$+\-*/,]+)
+/* Has to start with a letter, so that 1d6>3 is a comparison */
+Modifier "Roll Modifier" = $((variable / [a-z]i / "!" !"=") modifierPart*)
+modifierPart = variable / "!" !"=" / [^ (){}[\]$+\-*/,%&|^?:!@]
+
 flavor "Roll Flavor" = $("[" [^[\]]* "]")
-functionName "Function Name" = $([a-z_]i[a-z0-9_]i*)
-numerical = $([0-9]+ ("." [0-9]+)?)
-partialNumerical = "." num:$[0-9]+ {
-  return "0." + num;
-}
-variable "Variable" = $("@" [a-z_]i [0-9a-z._]i* ("-" [a-z_.]i [0-9a-z._]i*)*)
-
-/* Prefix operators */
-prefixOp = "!" / "~"
-
-/* Math & logic operators in order of precedence */
-mathLogicOp = $("*"|1..2|) / "/" / "%" / "+" / "-"
-/ $([<>] "="?)
-/ $("="|1..3|) / $("!" "="|1..2|)
-/ "^" / "<<" / $(">"|2..3|)
+functionName "Function Name" = $([a-z$_]i [a-z0-9$_]i*)
+variable "Variable" = $("@{" [-.a-z0-9_]i+ "}") / $("@" [a-z0-9_]i [0-9a-z._]i* ("-" [a-z_.]i [0-9a-z._]i*)*)
 
 _ "Whitespace" = [ ]*
