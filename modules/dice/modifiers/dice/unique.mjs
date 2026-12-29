@@ -6,6 +6,8 @@ export default async function unique(modifier) {
     const seenNumbers = [];
 
     for (let r of this.results) {
+        if (!r.active) continue;
+
         if (seenNumbers.includes(r.result)) {
             r.rerolled = true;
             r.active = false;
@@ -14,7 +16,7 @@ export default async function unique(modifier) {
             seenNumbers.push(r.result);
         }
 
-        if (seenNumbers.length === this.faces) {
+        if (seenNumbers.length >= this.faces) {
             // We've seen all numbers, time to bail
             break;
         }

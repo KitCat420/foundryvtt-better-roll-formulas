@@ -1,5 +1,18 @@
 {
+  "name": "better-roll-formulas",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "grammar": "peggy --cache --format es modules/dice/grammar.pegjs -o modules/dice/grammar.mjs",
+    "build": "npm run grammar && node tools/build.mjs",
+    "test": "node --test --experimental-test-coverage --test-coverage-include=\"modules/**\" --test-coverage-exclude=modules/dice/grammar.mjs --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 \"tests/*.test.mjs\""
+  },
+  "engines": {
+    "node": ">=22"
+  },
   "devDependencies": {
+    "esbuild": "^0.28.2",
+    "fflate": "^0.8.4",
     "peggy": "^4.0.3"
   }
 }

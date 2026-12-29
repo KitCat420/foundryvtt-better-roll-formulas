@@ -12,14 +12,15 @@ export default function set(modifier) {
 
     const currentResults = [...this.results];
     for(let r of currentResults) {
+        if(!r.active) continue;
         if(foundry.dice.terms.DiceTerm.compareResult(r.result, op, target)) {
             r.rerolled = true;
             r.active = false;
 
-            this.results.push({
-                result: newResult,
-                active: true
-            })
+            const result = {result: newResult, active: true};
+            // Dice So Nice can't show a side the die doesn't have
+            if (newResult < 1 || newResult > this.faces) result.hidden = true;
+            this.results.push(result);
         }
     }
 
