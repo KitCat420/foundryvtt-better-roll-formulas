@@ -3,6 +3,7 @@ import {resolveArguments} from "./modifierArguments.mjs";
 import {MISSING_VALUE} from "./util.mjs";
 
 const formulaCache = new Map();
+let isParsing = false;
 
 const NULLABLE_VARIABLE = /\bifNull\(-?(@{[-.\w]+}|@[-.\w]+)(?:\[[^[\]]*])?, /g;
 const BRACED_VARIABLE_OR_FLAVOR = /\[[^[\]]*]|@{([-.\w]+)}/g;
@@ -11,13 +12,16 @@ const VARIABLE_OR_FLAVOR = /\[[^[\]]*]|@{[-.\w]+}|@[-.\w]+/g;
 export default function parse(wrapped, formula, data = {}) {
     if (!formula || typeof formula !== "string") return wrapped(formula, data);
 
-    if (!formulaCache.has(formula)) {
-        // Foundry re-parses parts of formulas that have already been transformed
-        const trace = new Error().stack;
-        if (trace.includes('Roll._evaluateAST') || trace.includes('Roll.instantiateAST')) return wrapped(formula, data);
-    }
+    // While parsing a formula, Foundry parses its nested parts again, often many times. These are already transformed.
+    if (isParsing) return wrapped(formula, data);
 
-    return wrapped(resolveData(transform(formula), data), data);
+    const newFormula = resolveData(transform(formula), data);
+    isParsing = true;
+    try {
+        return wrapped(newFormula, data);
+    } finally {
+        isParsing = false;
+    }
 }
 
 /**
