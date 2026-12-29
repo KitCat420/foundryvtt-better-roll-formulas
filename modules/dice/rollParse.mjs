@@ -1,4 +1,5 @@
 import {RollGrammar} from "./_module.mjs";
+import {resolveArguments} from "./modifierArguments.mjs";
 import {MISSING_VALUE} from "./util.mjs";
 
 const formulaCache = new Map();
@@ -53,6 +54,7 @@ function transform(formula) {
  * @returns {string}
  */
 function resolveData(formula, data) {
+    formula = resolveArguments(formula, data ?? {});
     if (!formula.includes("@")) return formula;
     const getValue = (variable) => foundry.utils.getProperty(data ?? {}, variable.replace(/[@{}]/g, ""));
 
@@ -66,7 +68,7 @@ function resolveData(formula, data) {
         if (match.startsWith("[")) return match;
         const value = getValue(match);
         if (typeof value !== "string" || !value.trim()) return match;
-        const newValue = transform(value.trim());
+        const newValue = resolveArguments(transform(value.trim()), data);
         return isChanged(value, newValue) ? newValue : match;
     });
 

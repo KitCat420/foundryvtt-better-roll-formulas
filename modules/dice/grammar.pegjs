@@ -45,6 +45,12 @@
   function toNative(head, tail) {
     return tail.reduce((result, [op, term]) => `${result} ${op} ${term}`, head);
   }
+
+  /* Foundry doesn't allow these characters in modifiers, so they are swapped for their fullwidth variants */
+  function encodeArgument(term) {
+    return "⟦" + term.replace(/[(){}[\]$+\-*\/,]/g, char => String.fromCharCode(char.charCodeAt(0) + 0xFEE0))
+      .replaceAll(" ", "␣") + "⟧";
+  }
 }}
 
 Formula = _ @Argument _
@@ -151,8 +157,13 @@ plainString = $(!"@" [^ (){}[\]$ᚖ,+\-*%/<>=?:]+)
 rawString = $(!"@" [^ (){}[\]$ᚖ,+\-*%/]+)
 
 /* Has to start with a letter, so that 1d6>3 is a comparison */
-Modifier "Roll Modifier" = $((variable / [a-z]i / "!" !"=") modifierPart*)
+Modifier "Roll Modifier" = head:$(variable / [a-z]i / "!" !"=") tail:(calculatedArgument / $modifierPart)* {
+  return head + tail.join("");
+}
 modifierPart = variable / "!" !"=" / [^ (){}[\]$+\-*/,%&|^?:!@]
+
+/* Calculated before Foundry parses the formula, see modifierArguments.mjs */
+calculatedArgument = "(" _ term:Argument _ ")" { return encodeArgument(term); }
 
 flavor "Roll Flavor" = $("[" [^[\]]* "]")
 functionName "Function Name" = $([a-z$_]i [a-z0-9$_]i*)
