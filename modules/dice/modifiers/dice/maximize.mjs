@@ -12,6 +12,7 @@ export default function maximize(modifier) {
     const max = this.faces;
     const currentResults = [...this.results];
     for(let r of currentResults) {
+        if(!r.active) continue;
         if(foundry.dice.terms.DiceTerm.compareResult(r.result, op, target)) {
             r.rerolled = true;
             r.active = false;
