@@ -1,21 +1,51 @@
+#v1.4.0
+- Add `let(name, value, formula)` to use the result of a roll more than once
+- Conditions only roll the dice they need. Applies to `? :`, `??`, `&&`, `||`, `if`, `ifThenElse`, `ifNull`, `and`, `or` and `lookup`
+- Add `tier` function, which counts how many thresholds a value has reached
+- Add `within` function, which is like `between` but includes both ends
+- Add `degrees` function, which counts how many steps a total is above or below a target
+- Add dice and pool modifiers `match`, which counts the largest set of equal results, and `km`, which keeps the middle results. **`km` takes priority over `k` followed by `min`, `max` or `ms`**, use `kh` instead
+- Add dice modifiers `adv` and `dis`, which roll each die twice and keep the higher or lower result. In dnd5e, the system's own `adv` and `dis` are used
+- Modifiers defined by the game system are no longer overwritten
+- Dice So Nice shows the rolled faces of compounding and penetrating dice (`xc`, `xrc`, `xp`, `xrp`)
+- Support limits in `xc`, `xrc`, `xp` and `xrp` (`4d6xrc2=6`)
+- Add dice and pool modifier `ds`, which counts matching results twice. **`ds` no longer means drop and sort**, use `dls` instead
+- Add pool modifiers `min`, `max`, `s`, `sa` and `sd`
+- Support calculated numbers in modifiers (`4d6kh(@mod + 1)`)
+- Parse nested formulas faster, as slow parsing could make Foundry lose its connection and load without its interface (#6)
+- Extend the README to cover Foundry's own formula syntax
+- Fix valid formulas failing to parse: signed dice, pools and strings (`1d20 + -1d4`), `@{variable}`, uppercase `D`, variables directly following another term (`2@scale.monk.die`) and strings containing `:` or `?` (#11)
+- Fix a parenthetical after a dice or pool modifier breaking the roll (`2d20kh + (@mod)`)
+- Fix operator precedence. **This changes the result of some formulas**, e.g. `2 + 3 ** 2` is now `11` rather than `25`, and `2 + 10 % 4` is `4` rather than `0`. See the README for the full order
+- `!` and `~` only apply to the term directly following them, rather than to the rest of the formula
+- Fix `<<`, `>>` and `>>>` not parsing
+- Comparisons directly after a die no longer need spaces (`1d6>3`)
+- Fix `??` and `ifNull` not recognizing missing variables
+- Support the extended syntax inside the values of variables
+- Fix `lookup` returning the fallback if the value is `0`
+- Fix `odd` for negative numbers
+- Fix `mx`, `mn`, `set` and `u` affecting dice that have already been dropped, and `xp` exploding an additional die after dropped dice
+- Add `bitXor` and `unsignedBitShift` as function names, as documented
+- Formulas that can't be parsed are logged as debug messages rather than errors (#11)
+
 #v1.3.0
-- FoundryVTT v14 compatibility: replace removed `DiceTerm` global in custom dice modifiers (`mx`, `mn`, `set`, `xc`, `xrc`, `xp`, `xrp`)
+- FoundryVTT v14 compatibility: replace removed `DiceTerm` global in custom dice modifiers (`mx`, `mn`, `set`, `xc`, `xrc`, `xp`, `xrp`) (#10)
 - Support the `ᚖ` replaced-data delimiter used since v13 in the roll grammar (formulas containing object/array data failed to parse)
-- Fix `xc`, `xrc`, `xp` and `xrp` not triggering when given an explicit target (e.g. `4d6xc6`)
+- Fix `xc`, `xrc`, `xp` and `xrp` not triggering when given an explicit target (e.g. `4d6xc6`) (#8)
 - Remove debug logging from sort modifier
 
 #v1.2.7
-- Add formula transformation cache, drastically improving performance
+- Add formula transformation cache, drastically improving performance (#5)
 
 #v1.2.6
-- Improve parse speed on complex formulae
-- Prevent formulae with signed numbers with spaces (e.g. `- 1`) to lose sign.
+- Improve parse speed on complex formulae (#5)
+- Prevent formulae with signed numbers with spaces (e.g. `- 1`) to lose sign (#4)
 
 #v1.2.5
-- Fix variables not supporting dashes
+- Fix variables not supporting dashes (#3)
 
 #v1.2.4
-- Fix missing whitespaces after variable names leading to issues
+- Fix missing whitespaces after variable names leading to issues (#2)
 
 #v1.2.3
 - Fix comparison operators sometimes not parsing properly
