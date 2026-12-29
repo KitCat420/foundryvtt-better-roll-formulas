@@ -1,0 +1,28 @@
+# Attaches module.json and module.zip to a GitHub release when it is published.
+# The release's tag must be a version, such as v1.2.3. It is used as the module's version.
+name: Release
+
+on:
+  release:
+    types: [published]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+      - run: gh release upload "$RELEASE_TAG" dist/module.json dist/module.zip --clobber
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          GH_TOKEN: ${{ github.token }}
